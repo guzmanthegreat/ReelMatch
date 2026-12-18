@@ -30,10 +30,17 @@ const GUIDE_ARTICLES = [
   },
 ];
 
-function InfoLayout({ eyebrow, title, intro, children }) {
+// Builds a URL-friendly anchor from a guide title.
+function guideId(title) {
+  return title
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "");
+}
+
+function InfoLayout({ title, intro, children }) {
   return (
     <section className="section info-page">
-      <p className="eyebrow">{eyebrow}</p>
       <h1>{title}</h1>
       {intro && <p className="info-intro">{intro}</p>}
       <div className="info-content">{children}</div>
@@ -53,10 +60,22 @@ export default function InfoScreen({ type }) {
         }
         intro="Original, practical ideas for choosing movies, building a watchlist, and making recommendation tools work better for you."
       >
+        <nav className="guide-contents" aria-label="Guides on this page">
+          <ol>
+            {GUIDE_ARTICLES.map((article) => (
+              <li key={article.title}>
+                <a href={`#${guideId(article.title)}`}>{article.title}</a>
+              </li>
+            ))}
+          </ol>
+        </nav>
         <div className="guide-grid">
           {GUIDE_ARTICLES.map((article) => (
-            <article className="guide-card" key={article.title}>
-              <p className="eyebrow">REELMATCH GUIDE</p>
+            <article
+              className="guide-card"
+              key={article.title}
+              id={guideId(article.title)}
+            >
               <h2>{article.title}</h2>
               <p>{article.intro}</p>
               {article.paragraphs.map((paragraph) => (

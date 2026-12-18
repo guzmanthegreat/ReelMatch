@@ -1,82 +1,129 @@
 import React from "react";
+import { Poster } from "../components/Poster";
+import { Reactions } from "../components/Reactions";
+import { PosterSkeletons } from "../components/PosterCard";
+import { categoryClass } from "../utils";
+
+// The single strongest recommendation, shown large above the rest.
+function TopPick({ title, onOpen, reaction, onReact }) {
+  const yearLabel = title.year || (title.type === "tv" ? "TV show" : "Movie");
+
+  return (
+    <section className="top-pick" aria-labelledby="top-pick-title">
+      <button
+        className="top-pick-poster"
+        onClick={() => onOpen(title)}
+        aria-label={`See why ${title.title} fits your taste`}
+      >
+        <Poster x={title} />
+      </button>
+      <div className="top-pick-copy">
+        <p className="eyebrow">Tonight’s top pick</p>
+        <h2 id="top-pick-title">
+          {title.title} <span className="muted">{yearLabel}</span>
+        </h2>
+        {title.category && (
+          <p
+            className={`category-badge analysis-category ${categoryClass(title.category)}`}
+          >
+            {title.category}
+          </p>
+        )}
+        {title.reason && <p className="top-pick-reason">{title.reason}</p>}
+        <div className="top-pick-actions">
+          <button className="primary" onClick={() => onOpen(title)}>
+            See why it fits
+          </button>
+        </div>
+      </div>
+      <div className="top-pick-reactions">
+        <Reactions title={title} current={reaction} onReact={onReact} />
+      </div>
+    </section>
+  );
+}
 
 // Shows personalized recommendations and lets the user request another batch.
-export default function DiscoverScreen(props) {
-  const backToFavorites = props.backToFavorites;
-  const isBusy = props.isBusy;
-  const requestRecommendations = props.requestRecommendations;
-  const errorMessage = props.errorMessage;
-  const recommendationRows = props.recommendationRows;
-  const renderTitleCarousel = props.renderTitleCarousel;
-  const setSearchQuery = props.setSearchQuery;
-  const setErrorMessage = props.setErrorMessage;
-  const setPage = props.setPage;
-
-  // Build one section for each recommendation row.
-  const recommendationSections = [];
-  for (
-    let rowIndex = 0;
-    rowIndex < recommendationRows.length;
-    rowIndex += 1
-  ) {
-    const row = recommendationRows[rowIndex];
-    let rowItems = row.items;
-    if (!Array.isArray(rowItems)) {
-      rowItems = [];
-    }
-
-    recommendationSections.push(
+export default function DiscoverScreen({
+  rows,
+  isBusy,
+  errorMessage,
+  onRefresh,
+  onAddFavorites,
+  onSearch,
+  onOpen,
+  getReaction,
+  onReact,
+  renderTitles,
+}) {
+  // The first title of the first row is the top pick; the rest fill the grids.
+  const topPick = rows[0]?.items?.[0] || null;
+  const sections = rows.map((row, rowIndex) => {
+    const items = rowIndex === 0 ? row.items.slice(1) : row.items;
+    if (items.length === 0) return null;
+    return (
       <section className="title-row" key={row.title}>
         <div className="collection-heading">
-          <h2>{row.title}</h2>
-          <span>AI-ranked for you</span>
+          <h2>{rowIndex === 0 ? "More top matches" : row.title}</h2>
+          <span>Ranked for your taste</span>
         </div>
-        {renderTitleCarousel(rowItems, "feedback")}
-      </section>,
+        {renderTitles(items, "feedback")}
+      </section>
     );
-  }
+  });
 
   let recommendationContent;
-  if (recommendationRows.length > 0) {
-    recommendationContent = recommendationSections;
-  } else if (!isBusy) {
+  if (isBusy) {
+    recommendationContent = (
+      <div className="discover-loading" role="status">
+        <span className="sr-only">Finding your movies…</span>
+        <div className="top-pick is-skeleton" aria-hidden="true">
+          <div className="skeleton-poster" />
+          <div className="top-pick-copy">
+            <div className="skeleton-line is-short" />
+            <div className="skeleton-line is-title" />
+            <div className="skeleton-line is-medium" />
+          </div>
+        </div>
+        <PosterSkeletons count={5} />
+      </div>
+    );
+  } else if (topPick) {
+    recommendationContent = (
+      <>
+        <TopPick
+          title={topPick}
+          onOpen={onOpen}
+          reaction={getReaction(topPick)}
+          onReact={onReact}
+        />
+        {sections}
+      </>
+    );
+  } else {
     recommendationContent = (
       <div className="empty">
         <p>Your next movie is one click away.</p>
-        <button className="primary" onClick={requestRecommendations}>
-          Find movies →
+        <button className="primary" onClick={onRefresh}>
+          Find movies
         </button>
       </div>
     );
-  }
-
-  let refreshButtonText = "↻ New picks";
-  if (isBusy) {
-    refreshButtonText = "Finding…";
   }
 
   return (
     <section className="section discover">
       <div className="section-top">
         <div>
-          <div className="step-label">STEP 2 OF 2 · CURATED FOR YOU</div>
-          <h1>
-            Your next <em>favorite.</em>
-          </h1>
+          <div className="step-label">Step three of three</div>
+          <h1>Your next favorite.</h1>
         </div>
         <div className="section-actions">
-          <button
-            className="secondary add-favorites"
-            onClick={backToFavorites}
-          >
-            ← Add more favorites
+          <button className="secondary" onClick={onAddFavorites}>
+            Add more favorites
           </button>
-          <button
-            className="primary refresh"
-            disabled={isBusy}
-            onClick={requestRecommendations}
-          >
-            {refreshButtonText}
+          <button className="primary" disabled={isBusy} onClick={onRefresh}>
+            {isBusy ? "Finding…" : "New picks"}
           </button>
         </div>
       </div>
@@ -85,27 +132,12 @@ export default function DiscoverScreen(props) {
           {errorMessage}
         </p>
       )}
-      {isBusy && (
-        <div className="finding-state" role="status">
-          <span className="screen-loading-spinner" />{" "}
-          <strong>Finding your movies…</strong>
-          <small>Give us a sec — we’re matching your taste.</small>
-        </div>
-      )}
       {recommendationContent}
       <div className="discover-bottom">
-        <button
-          className="secondary"
-          onClick={() => {
-            setSearchQuery("");
-            setErrorMessage("");
-            setPage("match");
-          }}
-        >
-          Search any movie ↗
+        <button className="secondary" onClick={onSearch}>
+          Search any title
         </button>
       </div>
     </section>
   );
 }
-

@@ -1,30 +1,9 @@
-// Builds a unique ID so movies and TV shows with the same TMDB ID stay separate.
+// A unique ID, so a movie and a TV show with the same TMDB number stay separate.
 export function key(item) {
   return `${item.type}:${item.id}`;
 }
 
-// Makes title names comparable when checking for duplicates.
-export function titleKey(item) {
-  let title = item.title;
-  if (!title) {
-    title = "";
-  }
-
-  title = title.trim();
-  title = title.toLocaleLowerCase();
-  title = title.replace(/\s+/g, " ");
-  return title;
-}
-
-// Builds the CSS class used to color a match category.
+// The CSS class that colors a match category, e.g. "category-perfect-match".
 export function categoryClass(category) {
-  let categoryName = category;
-  if (!categoryName) {
-    categoryName = "";
-  }
-
-  categoryName = categoryName.toLowerCase();
-  categoryName = categoryName.replace(/ /g, "-");
-  return `category-${categoryName}`;
+  return `category-${(category || "").toLowerCase().replace(/ /g, "-")}`;
 }
-

@@ -1,109 +1,67 @@
 import React from "react";
+import { key } from "../utils";
+
+// The bottom bar's hint, which nudges toward three picks.
+function pickHint(count) {
+  if (count === 0) return "Pick a few titles you love.";
+  if (count < 3) return `Pick ${3 - count} more for better matches.`;
+  return "Ready when you are.";
+}
 
 // Shows title search and collections for choosing favorites.
-export default function OnboardingScreen(props) {
-  const searchField = props.searchField;
-  const errorMessage = props.errorMessage;
-  const searchQuery = props.searchQuery;
-  const searchResults = props.searchResults;
-  const isSearchBusy = props.isSearchBusy;
-  const renderTitleCarousel = props.renderTitleCarousel;
-  const isLibraryBusy = props.isLibraryBusy;
-  const libraryRows = props.libraryRows;
-  const taste = props.taste;
-  const resetAutomaticRecommendationRequest =
-    props.resetAutomaticRecommendationRequest;
-  const setPage = props.setPage;
-  const setRecommendationRows = props.setRecommendationRows;
-  const setSearchQuery = props.setSearchQuery;
-  const setErrorMessage = props.setErrorMessage;
-
-  // Prepare the collections before placing them in the screen.
-  const collectionSections = [];
-  for (let rowIndex = 0; rowIndex < libraryRows.length; rowIndex += 1) {
-    const row = libraryRows[rowIndex];
-    let rowItems = row.items;
-    if (!Array.isArray(rowItems)) {
-      rowItems = [];
-    }
-
-    collectionSections.push(
-      <section className="title-row" key={row.title}>
-        <div className="collection-heading">
-          <h2>{row.title}</h2>
-          <span></span>
-        </div>
-        {renderTitleCarousel(rowItems)}
-      </section>,
-    );
-  }
-
-  // Choose what appears below search: results, a loading message, or collections.
+export default function OnboardingScreen({
+  searchField,
+  errorMessage,
+  search,
+  library,
+  favorites,
+  onRemoveFavorite,
+  renderTitles,
+  onFinish,
+}) {
+  // Below the search: results, a loading message, or the collections.
   let titleSelectionContent;
-  if (searchQuery.trim().length >= 2) {
-    let searchResultsContent;
-    let searchHint = "Tap to select";
-    if (isSearchBusy) {
-      searchHint = "Searching…";
-      searchResultsContent = (
-        <p className="inline-loading" role="status">
-          Searching for titles…
-        </p>
-      );
-    } else {
-      searchResultsContent = renderTitleCarousel(searchResults);
-    }
-
+  if (search.query.trim().length >= 2) {
     titleSelectionContent = (
       <>
         <div className="collection-heading">
           <h2>Search results</h2>
-          <span>{searchHint}</span>
+          <span>{search.isBusy ? "Searching…" : "Tap to select"}</span>
         </div>
-        {searchResultsContent}
+        {search.isBusy ? (
+          <p className="inline-loading" role="status">
+            Searching for titles…
+          </p>
+        ) : (
+          renderTitles(search.results, "favorite", "row")
+        )}
       </>
     );
-  } else if (isLibraryBusy) {
+  } else if (library.isBusy) {
     titleSelectionContent = (
       <p className="inline-loading" role="status">
         Loading title collections…
       </p>
     );
   } else {
-    titleSelectionContent = collectionSections;
+    // Every collection is a row that scrolls sideways (trackpad, wheel, or swipe).
+    titleSelectionContent = library.rows.map((row) => (
+      <section className="title-row" key={row.title}>
+        <div className="collection-heading">
+          <h2>{row.title}</h2>
+        </div>
+        {renderTitles(row.items || [], "favorite", "row")}
+      </section>
+    ));
   }
 
-  // Show the names of the two most recently added favorites.
-  let recentFavoriteNames = "";
-  const favoriteCount = taste.favorites.length;
-  const firstRecentFavorite = Math.max(0, favoriteCount - 2);
-  for (
-    let favoriteIndex = firstRecentFavorite;
-    favoriteIndex < favoriteCount;
-    favoriteIndex += 1
-  ) {
-    if (favoriteIndex > firstRecentFavorite) {
-      recentFavoriteNames += ", ";
-    }
-
-    let favoriteName = taste.favorites[favoriteIndex].title;
-    if (favoriteName === null || favoriteName === undefined) {
-      favoriteName = "";
-    } else {
-      favoriteName = String(favoriteName);
-    }
-    recentFavoriteNames += favoriteName;
-  }
-  if (favoriteCount > 2) {
-    recentFavoriteNames += "…";
-  }
+  // Newest picks first, so the title just tapped is easy to undo.
+  const newestFirst = favorites.slice().reverse();
 
   return (
     <section className="section onboarding">
-      <div className="step-label">STEP 1 OF 2</div>
-      <h1>
-        Pick movies you <em>love.</em>
-      </h1>
+      <div className="step-label">Step one of three</div>
+      <h1>Pick movies you love.</h1>
       <p>
         Tap any titles you already love. You can come back and add more anytime.
       </p>
@@ -115,25 +73,44 @@ export default function OnboardingScreen(props) {
       )}
       {titleSelectionContent}
       <div className="sticky-next">
-        <span>
-          <strong>{favoriteCount}</strong> selected
-          {favoriteCount > 0 && <small> — {recentFavoriteNames}</small>}
-        </span>
+        <div className="picked-summary">
+          {newestFirst.length > 0 && (
+            <ul className="picked-thumbs" aria-label="Your picks">
+              {newestFirst.map((title) => (
+                <li key={key(title)}>
+                  <button
+                    type="button"
+                    className="picked-thumb"
+                    onClick={() => onRemoveFavorite(title)}
+                    aria-label={`Remove ${title.title}`}
+                    title={`Remove ${title.title}`}
+                  >
+                    {title.poster ? (
+                      <img src={title.poster} alt="" />
+                    ) : (
+                      <span className="picked-thumb-name">{title.title}</span>
+                    )}
+                    <span className="picked-thumb-remove" aria-hidden="true">
+                      ✕
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          <span className="picked-text">
+            <strong>{favorites.length}</strong> selected
+            <small>{pickHint(favorites.length)}</small>
+          </span>
+        </div>
         <button
           className="primary"
-          disabled={favoriteCount === 0}
-          onClick={() => {
-            resetAutomaticRecommendationRequest();
-            setPage("discover");
-            setRecommendationRows([]);
-            setSearchQuery("");
-            setErrorMessage("");
-          }}
+          disabled={favorites.length === 0}
+          onClick={onFinish}
         >
-          Find My Movies <span>→</span>
+          Find my movies
         </button>
       </div>
     </section>
   );
 }
-

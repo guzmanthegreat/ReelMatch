@@ -1,158 +1,114 @@
 import React from "react";
 import { Poster } from "../components/Poster";
-import { key as getTitleId } from "../utils";
+import { Reactions } from "../components/Reactions";
+import { categoryClass } from "../utils";
 
-// Shows a selected title's analysis and lets the user search for another title.
-export default function MatchScreen(props) {
-  const searchField = props.searchField;
-  const errorMessage = props.errorMessage;
-  const selectedTitle = props.selectedTitle;
-  const isBusy = props.isBusy;
-  const matchAnalysis = props.matchAnalysis;
-  const categoryClass = props.categoryClass;
-  const isFavorite = props.isFavorite;
-  const toggleFavorite = props.toggleFavorite;
-  const taste = props.taste;
-  const toggleFeedback = props.toggleFeedback;
-  const searchQuery = props.searchQuery;
-  const searchResults = props.searchResults;
-  const isSearchBusy = props.isSearchBusy;
-  const renderTitleCarousel = props.renderTitleCarousel;
+// Shows a selected title's analysis first, with search below to check another title.
+export default function MatchScreen({
+  searchField,
+  errorMessage,
+  search,
+  match,
+  tasteStore,
+  renderTitles,
+  backLabel,
+  onBack,
+}) {
+  const { title, analysis, isBusy } = match;
 
-  const reactionChoices = [
-    { value: "love", label: "Loved It" },
-    { value: "watch", label: "Want to Watch" },
-    { value: "seen", label: "Already Seen" },
-    { value: "no", label: "Not for Me" },
-  ];
+  const errorContent = errorMessage && (
+    <p className="error" role="alert">
+      {errorMessage}
+    </p>
+  );
 
-  let selectedReaction = "";
-  let favoriteButtonClass = "secondary";
-  let favoriteButtonText = "+ Add favorite";
-  if (selectedTitle) {
-    const selectedTitleId = getTitleId(selectedTitle);
-    const savedReaction = taste.feedback[selectedTitleId];
-    if (savedReaction) {
-      selectedReaction = savedReaction.value;
-    }
-
-    if (isFavorite(selectedTitle)) {
-      favoriteButtonClass += " active-control";
-      favoriteButtonText = "✓ Favorite";
-    }
-  }
-
-  // Create one button for each reaction available to the user.
-  const reactionButtons = [];
-  for (
-    let choiceIndex = 0;
-    choiceIndex < reactionChoices.length;
-    choiceIndex += 1
-  ) {
-    const choice = reactionChoices[choiceIndex];
-    let reactionButtonClass = "reaction-control";
-    if (selectedReaction === choice.value) {
-      reactionButtonClass += " active";
-    }
-
-    reactionButtons.push(
-      <button
-        key={choice.value}
-        className={reactionButtonClass}
-        onClick={() => toggleFeedback(selectedTitle, choice.value)}
-      >
-        {choice.label}
-      </button>,
+  let searchResultsContent = null;
+  if (search.query.trim().length >= 2) {
+    searchResultsContent = search.isBusy ? (
+      <p className="inline-loading" role="status">
+        Searching for titles…
+      </p>
+    ) : (
+      renderTitles(search.results, "check", "row")
     );
   }
 
-  let analysisContent;
-  if (isBusy && (!matchAnalysis || !matchAnalysis.reason)) {
-    analysisContent = <p>Analyzing your taste…</p>;
-  } else if (matchAnalysis) {
-    let categoryName = matchAnalysis.category;
-    if (!categoryName) {
-      categoryName = "Reading the vibe…";
-    }
+  // Without a selected title, the page is a plain search page.
+  if (!title) {
+    return (
+      <section className="section">
+        <h1>Find a movie.</h1>
+        <p>Search any title to see how it fits your taste.</p>
+        {searchField}
+        {errorContent}
+        {searchResultsContent}
+      </section>
+    );
+  }
 
-    let analysisReason = matchAnalysis.reason;
-    if (!analysisReason) {
-      analysisReason = "Okayyy, checking the vibe…";
-    }
+  const isFavorite = tasteStore.isFavorite(title);
 
+  let analysisContent = null;
+  if (isBusy && !analysis?.reason) {
+    analysisContent = (
+      <p className="analysis-waiting" role="status">
+        Checking how it fits your taste…
+      </p>
+    );
+  } else if (analysis) {
     analysisContent = (
       <>
-        <h3
-          className={`category-badge analysis-category ${categoryClass(matchAnalysis.category)}`}
+        <p
+          className={`category-badge analysis-category ${categoryClass(analysis.category)}`}
         >
-          {categoryName}
-        </h3>
+          {analysis.category || "Reading the vibe…"}
+        </p>
         <div className="chat-bubble">
           <span className="chat-avatar">rm</span>
           <p>
-            {analysisReason}
-            <span className="typing-cursor" />
+            {analysis.reason || "Checking how it fits your taste…"}
+            {isBusy && <span className="typing-cursor" />}
           </p>
         </div>
       </>
     );
-  } else {
-    analysisContent = <p>Select a title to check your match.</p>;
-  }
-
-  let selectedTitleContent;
-  if (selectedTitle) {
-    selectedTitleContent = (
-      <div className="selected-title">
-        <Poster x={selectedTitle} />
-        <div>
-          <div className="eyebrow">AI MATCH ANALYSIS</div>
-          <h2>
-            {selectedTitle.title}{" "}
-            <span className="muted">{selectedTitle.year}</span>
-          </h2>
-          {analysisContent}
-          <div className="detail-actions">
-            <button
-              className={favoriteButtonClass}
-              onClick={() => toggleFavorite(selectedTitle)}
-            >
-              {favoriteButtonText}
-            </button>
-            {reactionButtons}
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  let searchResultsContent;
-  if (searchQuery.trim().length >= 2) {
-    if (isSearchBusy) {
-      searchResultsContent = (
-        <p className="inline-loading">Searching for titles…</p>
-      );
-    } else {
-      searchResultsContent = renderTitleCarousel(searchResults, "check");
-    }
   }
 
   return (
-    <section className="section">
-      <div className="step-label">MATCH DETAILS</div>
-      <h1>
-        Find a <em>movie.</em>
-      </h1>
-      <p>Search any title to see how it fits your taste.</p>
-      {searchField}
-      {errorMessage && (
-        <p className="error" role="alert">
-          {errorMessage}
-        </p>
-      )}
-      {selectedTitleContent}
-      {searchResultsContent}
+    <section className="section match-page">
+      <button className="back-link" onClick={onBack}>
+        {backLabel}
+      </button>
+      <div className="selected-title">
+        <Poster x={title} />
+        <div>
+          <div className="eyebrow">Your match</div>
+          <h1>
+            {title.title} <span className="muted">{title.year}</span>
+          </h1>
+          {analysisContent}
+          <div className="detail-actions">
+            <button
+              className={isFavorite ? "secondary active-control" : "secondary"}
+              aria-pressed={isFavorite}
+              onClick={() => tasteStore.toggleFavorite(title)}
+            >
+              {isFavorite ? "In your favorites" : "Add to favorites"}
+            </button>
+            <Reactions
+              title={title}
+              current={tasteStore.getReaction(title)}
+              onReact={tasteStore.toggleFeedback}
+            />
+          </div>
+        </div>
+      </div>
+      {errorContent}
+      <div className="check-another">
+        <h2 className="collection-title">Check another title</h2>
+        {searchField}
+        {searchResultsContent}
+      </div>
     </section>
   );
 }
-
