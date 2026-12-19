@@ -131,25 +131,25 @@ test("describeCandidate gives the AI one compact, informative line", () => {
     voteCount: 18400,
     seeds: ["Dune", "Interstellar"],
     overview: "A linguist is recruited.",
-  });
+  }, 12);
   assert.equal(
     line,
-    "movie:329865 | Arrival (2016) | movie | Science Fiction, Drama | en | 7.6/10 from 18k votes | via: Dune, Interstellar | A linguist is recruited.",
+    "12 | Arrival (2016) | movie | Science Fiction, Drama | en | 7.6/10 from 18k votes | via: Dune, Interstellar | A linguist is recruited.",
   );
 });
 
-test("assembleRows keeps ranking order, drops unknown or repeated IDs, and merges thin themes", () => {
+test("assembleRows keeps ranking order, drops unknown or repeated numbers, and merges thin themes", () => {
   const pool = [];
   for (let id = 1; id <= 16; id += 1) {
     pool.push({ id, type: "movie", title: `Title ${id}`, seeds: ["X"] });
   }
-  const picks = [{ id: "movie:999", category: "Perfect Match", row: "Wild Cards", reason: "Invented" }];
+  const picks = [{ number: 999, category: "Perfect Match", row: "Wild Cards", reason: "Invented" }];
   for (let id = 1; id <= 16; id += 1) {
     let row = "Hidden Gems";
     if (id === 15 || id === 16) row = "Wild Cards";
-    picks.push({ id: `movie:${id}`, category: "Highly Likely", row, reason: `Reason ${id}` });
+    picks.push({ number: id, category: "Highly Likely", row, reason: `Reason ${id}` });
   }
-  picks.push({ id: "movie:1", category: "Perfect Match", row: "Wild Cards", reason: "Repeat" });
+  picks.push({ number: 1, category: "Perfect Match", row: "Wild Cards", reason: "Repeat" });
 
   const rows = recommend.assembleRows(picks, pool);
 
@@ -198,4 +198,21 @@ test("reasoning models get a reasoning effort and a larger output limit", () => 
   const settings = ai.modelSettings("gpt-5-mini", 700);
   assert.equal(settings.reasoning.effort, "low");
   assert.ok(settings.max_output_tokens >= 12000);
+});
+
+test("rankCandidates reports an error instead of returning an empty page", async () => {
+  const pool = [{ id: 1, type: "movie", title: "Title 1", rating: 7, voteCount: 50 }];
+  const answer = (picks) => async () => ({ picks });
+
+  await assert.rejects(
+    recommend.rankCandidates(answer([]), "test-model", tasteWith(), pool),
+    /no usable picks \(0 returned for 1 candidates\)/,
+  );
+  const rows = await recommend.rankCandidates(
+    answer([{ number: 1, category: "Highly Likely", row: "Hidden Gems", reason: "Fits" }]),
+    "test-model",
+    tasteWith(),
+    pool,
+  );
+  assert.equal(rows[0].items[0].title, "Title 1");
 });

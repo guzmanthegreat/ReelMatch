@@ -257,14 +257,15 @@ async function getCandidates(tmdb, taste, page, recentlyShown) {
 // -----------------------------
 
 // One compact line per candidate keeps the prompt short and easy to scan.
-// "movie:329865 | Arrival (2016) | movie | Science Fiction, Drama | en | 7.6/10 from 18k votes | via: Dune, Interstellar | A linguist..."
-function describeCandidate(candidate) {
+// The number is how the AI refers back to a title in its answer.
+// "12 | Arrival (2016) | movie | Science Fiction, Drama | en | 7.6/10 from 18k votes | via: Dune, Interstellar | A linguist..."
+function describeCandidate(candidate, number) {
   const votes =
     candidate.voteCount >= 1000
       ? `${Math.round(candidate.voteCount / 1000)}k`
       : String(candidate.voteCount);
   const parts = [
-    itemKey(candidate),
+    String(number),
     `${candidate.title} (${candidate.year || "n/a"})`,
     candidate.type === "tv" ? "TV series" : "movie",
     (candidate.genres || []).join(", ") || "genre n/a",
@@ -287,7 +288,7 @@ How to read the viewer
 - "via" names the favorites whose TMDB recommendations surfaced a candidate. Several sources is a good sign but not proof; judge the fit yourself.
 
 How to rank
-- Use the details given plus your own knowledge of each title. Rank only IDs from the candidate list, each at most once.
+- Use the details given plus your own knowledge of each title. Rank only titles from the candidate list, each at most once.
 - Fit beats fame. A lesser-known title that fits closely outranks a famous one that fits loosely. Do not favor popularity for its own sake.
 - Prefer titles that are well made and well regarded, but a cult favorite that fits this viewer is a great pick.
 - Pick 1 is shown as "Tonight's top pick": it must be an excellent fit and match the mood if one is given.
@@ -300,13 +301,14 @@ Verdicts (be strict and consistent)
 - Worth a Watch: a good title with a partial fit, or a deliberate stretch that broadens their taste.
 
 For each pick
+- number: the candidate's number, the first value on its line.
 - row: the one theme that describes it best.
 - reason: at most 14 words, for the viewer. Be concrete and name a favorite or a specific quality, for example "The same slow-dread atmosphere as Hereditary, set in a sunlit commune." No hype words, no spoilers, no exclamation marks.`;
 
 // The viewer and candidates change on every request, so they go in the input.
 function buildRankingInput(taste, pool) {
   return `Viewer\n${describeTaste(taste)}\n\nCandidates (${pool.length})\n${pool
-    .map(describeCandidate)
+    .map((candidate, index) => describeCandidate(candidate, index + 1))
     .join("\n")}`;
 }
 
@@ -318,12 +320,12 @@ const RANKING_SCHEMA = {
       items: {
         type: "object",
         properties: {
-          id: { type: "string" },
+          number: { type: "integer" },
           category: { type: "string", enum: RANKED_CATEGORIES },
           row: { type: "string", enum: THEME_ROWS },
           reason: { type: "string" },
         },
-        required: ["id", "category", "row", "reason"],
+        required: ["number", "category", "row", "reason"],
         additionalProperties: false,
       },
     },
@@ -333,15 +335,14 @@ const RANKING_SCHEMA = {
 };
 
 // Turns the ranked picks into app rows: the top picks first, then themes.
-// Unknown or repeated IDs are skipped, so the AI can never add a title.
+// Unknown or repeated numbers are skipped, so the AI can never add a title.
 function assembleRows(picks, pool) {
-  const poolById = new Map(pool.map((candidate) => [itemKey(candidate), candidate]));
   const used = new Set();
   const ranked = [];
   for (const pick of Array.isArray(picks) ? picks : []) {
-    const candidate = poolById.get(pick.id);
-    if (!candidate || used.has(pick.id)) continue;
-    used.add(pick.id);
+    const candidate = pool[pick.number - 1];
+    if (!candidate || used.has(pick.number)) continue;
+    used.add(pick.number);
 
     let category = pick.category;
     if (!RANKED_CATEGORIES.includes(category)) category = "Worth a Watch";
@@ -390,7 +391,15 @@ async function rankCandidates(askOpenAI, model, taste, pool) {
     schemaName: "reelmatch_ranking",
     maxOutputTokens: 4000,
   });
-  return assembleRows(result.picks, pool);
+  const rows = assembleRows(result.picks, pool);
+  if (!rows.length) {
+    // An empty page would hide the problem, so report it and log the details.
+    const count = Array.isArray(result.picks) ? result.picks.length : 0;
+    throw new Error(
+      `AI ranking had no usable picks (${count} returned for ${pool.length} candidates)`,
+    );
+  }
+  return rows;
 }
 
 module.exports = {
